@@ -1,0 +1,468 @@
+openapi: 3.0.3
+info:
+  title: ticket-service
+  version: 1.0.0
+  description: |
+    Копейки, RUB, время UTC. JWT локальный: sub — пользователь, role — buyer или organizer.
+    Покупатель видит свои заказы и билеты, организатор — свои мероприятия.
+    Cache-Control: no-store. Тело до 4 МБ. Чужой объект — 404.
+servers:
+  - url: https://tickets.example.test
+security:
+  - bearer: []
+paths:
+  /events:
+    get:
+      operationId: listEvents
+      x-scenarios: [S1]
+      security: []
+      description: До 20 опубликованных мероприятий за период до 31 суток, title — подстроку.
+      parameters:
+        - {
+            in: query,
+            name: city,
+            required: true,
+            schema: { type: string, minLength: 1, maxLength: 100 },
+          }
+        - {
+            in: query,
+            name: from,
+            required: true,
+            schema: { type: string, format: date-time },
+          }
+        - {
+            in: query,
+            name: to,
+            required: true,
+            schema: { type: string, format: date-time },
+          }
+        - {
+            in: query,
+            name: title,
+            schema: { type: string, maxLength: 200, default: "" },
+          }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Страница каталога
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      maxItems: 20,
+                      items: { $ref: "#/components/schemas/Event" },
+                    }
+                  next_cursor: { type: string, nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /events/{event_id}:
+    parameters:
+      - { $ref: "#/components/parameters/EventID" }
+    get:
+      operationId: getEvent
+      x-scenarios: [S1]
+      security: []
+      responses:
+        "200":
+          description: Мероприятие
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+    put:
+      operationId: saveEvent
+      x-scenarios: [M]
+      description: |
+        Организатор задаёт UUID и полное состояние мероприятия.
+        До публикации меняются все поля, после — только цены.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventInput" }
+      responses:
+        "200":
+          description: Сохранено
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ID" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /events/{event_id}/publication:
+    parameters:
+      - { $ref: "#/components/parameters/EventID" }
+    put:
+      operationId: publishEvent
+      x-scenarios: [M]
+      description: Открыть продажу, повтор возвращает тот же ID.
+      responses:
+        "200":
+          description: Продажа открыта
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ID" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /events/{event_id}/seats:
+    parameters:
+      - { $ref: "#/components/parameters/EventID" }
+    get:
+      operationId: getSeats
+      x-scenarios: [S2, M]
+      security: [{}, { bearer: [] }]
+      description: После публикации — публично, до неё — только владельцу.
+      responses:
+        "200":
+          description: Все места мероприятия
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id, seats]
+                properties:
+                  event_id: { type: string, format: uuid }
+                  seats:
+                    type: array
+                    maxItems: 10000
+                    items:
+                      allOf:
+                        - { $ref: "#/components/schemas/Seat" }
+                        - type: object
+                          required: [status]
+                          properties:
+                            status:
+                              { type: string, enum: [free, reserved, sold] }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /orders:
+    post:
+      operationId: createOrder
+      x-scenarios: [S3a]
+      description: |
+        Бронь 1–6 мест на 10 минут по текущим ценам.
+        Ключ уникален в пределах покупателя, повтор возвращает тот же заказ.
+        Другой состав с тем же ключом — 409, после 503/504 повтор с прежним ключом.
+      parameters:
+        - {
+            in: header,
+            name: Idempotency-Key,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [event_id, seat_ids]
+              properties:
+                event_id: { type: string, format: uuid }
+                seat_ids:
+                  {
+                    type: array,
+                    minItems: 1,
+                    maxItems: 6,
+                    uniqueItems: true,
+                    items: { type: integer, minimum: 1 },
+                  }
+      responses:
+        "200":
+          description: Заказ создан или найден
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Checkout" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+    get:
+      operationId: listOrders
+      x-scenarios: [S4, S3a, S3b]
+      description: До 20 заказов покупателя, от новых к старым.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Страница заказов
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    {
+                      type: array,
+                      maxItems: 20,
+                      items: { $ref: "#/components/schemas/Order" },
+                    }
+                  next_cursor: { type: string, nullable: true }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /tickets/{code}:
+    get:
+      operationId: downloadTicket
+      x-scenarios: [S4]
+      description: PDF билета только покупателю.
+      parameters:
+        - {
+            in: path,
+            name: code,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          description: Билет
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+  /payments/callback:
+    post:
+      operationId: paymentCallback
+      x-scenarios: [S3b]
+      security:
+        - paymentSignature: []
+      description: |
+        HMAC-SHA256(secret, timestamp + '.' + тело) в hex, отклонение до 5 минут.
+        Дедупликация по order_id и payment_id, 200 после commit.
+        Оплата после истечения брони — refund_required без билетов.
+      parameters:
+        - {
+            in: header,
+            name: X-Payment-Timestamp,
+            required: true,
+            schema: { type: integer, format: int64 },
+            description: Unix time,
+            с,
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                $ref: "./payment-provider.openapi.yaml#/components/schemas/PaymentResult",
+              }
+      responses:
+        "200":
+          description: Результат сохранён
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    {
+                      type: string,
+                      enum: [paid, failed, refund_required, refunded],
+                    }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimit" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+        "504": { $ref: "#/components/responses/Timeout" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+    paymentSignature: { type: apiKey, in: header, name: X-Payment-Signature }
+  parameters:
+    EventID:
+      {
+        in: path,
+        name: event_id,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
+    Cursor:
+      in: query
+      name: cursor
+      description: Непрозрачный курсор (время, UUID), нет — первая страница.
+      schema: { type: string, maxLength: 256 }
+  schemas:
+    ID:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string, format: uuid }
+    Seat:
+      type: object
+      required: [id, row, number, price]
+      properties:
+        id: { type: integer, minimum: 1 }
+        row: { type: string, minLength: 1, maxLength: 20 }
+        number: { type: string, minLength: 1, maxLength: 20 }
+        price:
+          { type: integer, format: int64, minimum: 1, description: Копейки }
+    EventInput:
+      type: object
+      additionalProperties: false
+      required: [title, city, venue, starts_at, seats]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        city: { type: string, minLength: 1, maxLength: 100 }
+        venue: { type: string, minLength: 1, maxLength: 200 }
+        starts_at: { type: string, format: date-time }
+        seats:
+          {
+            type: array,
+            minItems: 1,
+            maxItems: 10000,
+            items: { $ref: "#/components/schemas/Seat" },
+            description: ID и row/number уникальны в мероприятии,
+          }
+    Event:
+      type: object
+      required: [id, title, city, venue, starts_at, min_price, max_price]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        city: { type: string }
+        venue: { type: string }
+        starts_at: { type: string, format: date-time }
+        min_price: { type: integer, format: int64 }
+        max_price: { type: integer, format: int64 }
+    Checkout:
+      type: object
+      required: [id, status, amount, expires_at, checkout_url]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, paid, expired] }
+        amount: { type: integer, format: int64, minimum: 1 }
+        expires_at: { type: string, format: date-time }
+        checkout_url: { type: string, format: uri, nullable: true }
+    Order:
+      type: object
+      required: [id, event_id, amount, status, expires_at, created_at, tickets]
+      properties:
+        id: { type: string, format: uuid }
+        event_id: { type: string, format: uuid }
+        amount: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, paid, expired] }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        tickets:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [code, seat_id]
+            properties:
+              code: { type: string, format: uuid }
+              seat_id: { type: integer, minimum: 1 }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          {
+            type: string,
+            enum:
+              [
+                invalid_request,
+                unauthorized,
+                forbidden,
+                not_found,
+                seats_unavailable,
+                idempotency_conflict,
+                immutable_event,
+                payment_mismatch,
+                rate_limited,
+                unavailable,
+                deadline_exceeded,
+              ],
+          }
+        message: { type: string }
+  responses:
+    BadRequest:
+      description: Неверные параметры или тело
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Нет JWT или подпись неверна
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Недостаточно прав
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Не найдено или недоступно
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Конфликт мест, ключа, схемы или платежа
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimit:
+      description: Лимит исчерпан, повтор после Retry-After
+      headers:
+        Retry-After:
+          {
+            schema: { type: integer, minimum: 1 },
+            description: Секунды до новой попытки,
+          }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: Зависимость недоступна, повтор с тем же ключом
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Timeout:
+      description: Бюджет исчерпан, повтор с тем же ключом
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

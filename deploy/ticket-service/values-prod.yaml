@@ -1,0 +1,25 @@
+replicaCount: 12
+image:
+  repository: registry.example.com/ticketmaster/ticket-service
+  tag: "1.0.0"
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+autoscaling:
+  enabled: true
+  minReplicas: 12
+  maxReplicas: 15
+  targetCPUUtilizationPercentage: 70
+pdb:
+  enabled: true
+  maxUnavailable: 1
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: topology.kubernetes.io/zone
+env:
+  DATABASE_URL: "postgres://ticketmaster@postgres.prod.internal:6432/ticketmaster?sslmode=require"

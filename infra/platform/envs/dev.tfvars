@@ -1,0 +1,5 @@
+environment            = "dev"
+cluster_endpoint       = "https://<dev-cluster-endpoint>"
+cluster_ca_certificate = "<base64-ca-certificate>"
+cluster_token          = "<token-from-cluster-service-account>"
+monitoring_values_file = "monitoring-values-dev.yaml"

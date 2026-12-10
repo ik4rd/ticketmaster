@@ -1,32 +1,32 @@
 @startuml
-!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Deployment.puml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/v2.14.0/C4_Deployment.puml
 LAYOUT_WITH_LEGEND()
-title Ticketmaster: C4 Deployment, prod
+title Ticketmaster: развёртывание prod
 
-Person(user, "Покупатель или организатор", "HTTPS-клиент")
-Deployment_Node(region, "Основной регион России", "Yandex Cloud") {
+Person(user, "Покупатель, организатор", "HTTPS")
+Deployment_Node(region, "Основной регион", "Yandex Cloud") {
   Deployment_Node(lb, "Публичный балансировщик", "Yandex Cloud Load Balancer")
-  Deployment_Node(cluster, "Managed Kubernetes cluster", "Yandex Managed Service for Kubernetes") {
-    Deployment_Node(zones, "Рабочие зоны x 3", "ru-central1-a, ru-central1-b, ru-central1-d; по 2 узла") {
-      Container(istio, "istio-ingressgateway x 3", "Kubernetes Pod", "Входной шлюз Istio")
-      Container(ticket, "ticket-service: 12–15 на кластер", "Kubernetes Pod", "Каталог, места, заказы, callbacks и фоновые циклы")
+  Deployment_Node(cluster, "Кластер Kubernetes", "Yandex Managed Service for Kubernetes") {
+    Deployment_Node(zones, "3 зоны доступности", "ru-central1-a, ru-central1-b, ru-central1-d, по 2 узла") {
+      Container(istio, "istio-ingressgateway, 3 реплики", "Kubernetes Pod", "Входной шлюз")
+      Container(ticket, "ticket-service, 12-15 реплик", "Kubernetes Pod", "HTTP API и фоновые циклы")
     }
   }
-  Deployment_Node(pg, "Managed PostgreSQL", "Yandex Managed Service for PostgreSQL") {
-    ContainerDb(pgprimary, "Primary + synchronous replica", "PostgreSQL 17", "200 GiB each, separate zones")
+  Deployment_Node(pg, "PostgreSQL", "Yandex Managed Service for PostgreSQL") {
+    ContainerDb(pgprimary, "Primary и синхронная реплика", "PostgreSQL 17", "По 200 ГиБ, разные зоны")
   }
 }
-Deployment_Node(bucket, "Второй регион России (требование)", "Целевое размещение архива") {
-  ContainerDb(backups, "Копии и WAL", "Object Storage, STANDARD", "4,60 ТБ; выгрузка не настроена")
+Deployment_Node(bucket, "Архив во втором регионе", "Требование G1") {
+  ContainerDb(backups, "Копии и WAL", "Object Storage, STANDARD", "4,60 ТБ, выгрузка не настроена")
 }
-System_Ext(payment, "Платёжный сервис", "HTTPS callback и API")
+System_Ext(payment, "Платёжный провайдер", "HTTPS API и callback")
 
-Rel(user, lb, "Открывает каталог и покупает", "HTTPS")
-Rel(lb, istio, "Передаёт трафик", "LoadBalancer Service")
-Rel(istio, ticket, "Маршрутизирует", "mTLS/HTTP")
-Rel(ticket, pgprimary, "Читает и атомарно записывает", "PostgreSQL/TLS")
-Rel(ticket, payment, "Создаёт платёж и сверяет", "HTTPS")
-Rel(payment, lb, "Подтверждает оплату", "HTTPS callback")
-Rel(pgprimary, backups, "Требуется передача копий и WAL", "Архив")
+Rel(user, lb, "Каталог и покупка", "HTTPS")
+Rel(lb, istio, "Трафик", "LoadBalancer")
+Rel(istio, ticket, "Маршрутизация", "mTLS/HTTP")
+Rel(ticket, pgprimary, "Чтение и запись", "PostgreSQL/TLS")
+Rel(ticket, payment, "Платёж и сверка", "HTTPS")
+Rel(payment, lb, "Callback", "HTTPS")
+Rel(pgprimary, backups, "Копии и WAL", "S3 API")
 SHOW_LEGEND()
 @enduml

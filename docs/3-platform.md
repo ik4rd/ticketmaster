@@ -2,7 +2,9 @@
 
 ## Размещение
 
-Диаграмма prod: [deployment.puml](diagrams/deployment.puml).
+Диаграмма prod: [deployment.puml](diagrams/deployment.puml), рендер: [deployment.svg](diagrams/deployment.svg).
+
+![C4 Deployment prod](diagrams/deployment.svg)
 
 Prod занимает три зоны `ru-central1-a`, `ru-central1-b` и `ru-central1-d`. Это выполняет G1 (не меньше двух зон) и даёт запас на отказ зоны для A1 и D1 из [SLO и бюджета ошибок](2-architecture.md#slo-и-бюджет-ошибок). Dev работает в одной зоне `ru-central1-a`.
 

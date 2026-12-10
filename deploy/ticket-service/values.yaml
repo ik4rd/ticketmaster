@@ -1,0 +1,52 @@
+replicaCount: 1
+
+image:
+  repository: registry.example.com/ticketmaster/ticket-service
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+env:
+  DATABASE_URL: ""
+  PAYMENT_PROVIDER_URL: "https://payment.example.com"
+
+probes:
+  path: /health/ready
+  livenessPath: /health/live
+  port: http
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 1
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: false
+  maxUnavailable: 1
+
+podAnnotations:
+  proxy.istio.io/config: '{"holdApplicationUntilProxyStarts": true}'
+  traffic.sidecar.istio.io/excludeOutboundPorts: "6432"
+
+terminationGracePeriodSeconds: 30
+preStopSleepSeconds: 5
+topologySpread:
+  enabled: false
+  maxSkew: 1
+  topologyKey: topology.kubernetes.io/zone
+
+serviceAccount:
+  create: true
+  name: ""

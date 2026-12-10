@@ -1,0 +1,32 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Deployment.puml
+LAYOUT_WITH_LEGEND()
+title Ticketmaster: C4 Deployment, prod
+
+Person(user, "Покупатель или организатор", "HTTPS-клиент")
+Deployment_Node(region, "Основной регион России", "Yandex Cloud") {
+  Deployment_Node(lb, "Публичный балансировщик", "Yandex Cloud Load Balancer")
+  Deployment_Node(cluster, "Managed Kubernetes cluster", "Yandex Managed Service for Kubernetes") {
+    Deployment_Node(zones, "Рабочие зоны x 3", "ru-central1-a, ru-central1-b, ru-central1-d; по 2 узла") {
+      Container(istio, "istio-ingressgateway x 3", "Kubernetes Pod", "Входной шлюз Istio")
+      Container(ticket, "ticket-service: 12–15 на кластер", "Kubernetes Pod", "Каталог, места, заказы, callbacks и фоновые циклы")
+    }
+  }
+  Deployment_Node(pg, "Managed PostgreSQL", "Yandex Managed Service for PostgreSQL") {
+    ContainerDb(pgprimary, "Primary + synchronous replica", "PostgreSQL 17", "200 GiB each, separate zones")
+  }
+}
+Deployment_Node(bucket, "Второй регион России (требование)", "Целевое размещение архива") {
+  ContainerDb(backups, "Копии и WAL", "Object Storage, STANDARD", "4,60 ТБ; выгрузка не настроена")
+}
+System_Ext(payment, "Платёжный сервис", "HTTPS callback и API")
+
+Rel(user, lb, "Открывает каталог и покупает", "HTTPS")
+Rel(lb, istio, "Передаёт трафик", "LoadBalancer Service")
+Rel(istio, ticket, "Маршрутизирует", "mTLS/HTTP")
+Rel(ticket, pgprimary, "Читает и атомарно записывает", "PostgreSQL/TLS")
+Rel(ticket, payment, "Создаёт платёж и сверяет", "HTTPS")
+Rel(payment, lb, "Подтверждает оплату", "HTTPS callback")
+Rel(pgprimary, backups, "Требуется передача копий и WAL", "Архив")
+SHOW_LEGEND()
+@enduml

@@ -7,3 +7,6 @@ package-lock.json
 *.tmp
 .env
 .env.*
+.terraform/
+*.tfstate
+*.tfstate.*

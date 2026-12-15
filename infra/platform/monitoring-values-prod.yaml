@@ -10,7 +10,7 @@ prometheus:
   enabled: true
   prometheusSpec:
     replicas: 2
-    retention: 15d
+    retention: 35d
     resources:
       requests:
         cpu: 600m

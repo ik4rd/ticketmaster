@@ -29,6 +29,9 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
+              protocol: TCP
           env:
             - name: DATABASE_URL
               value: {{ .Values.env.DATABASE_URL | quote }}

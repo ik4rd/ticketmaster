@@ -9,6 +9,59 @@ service:
   type: ClusterIP
   port: 8080
 
+metrics:
+  port: 9090
+
+gateway:
+  host: tickets.example.test
+  credentialName: tickets-tls
+
+routes:
+  - { name: listEvents, method: GET, uri: { exact: /events }, timeout: 700ms }
+  - {
+      name: getEvent,
+      method: GET,
+      uri: { regex: "^/events/[0-9a-fA-F-]+$" },
+      timeout: 700ms,
+    }
+  - {
+      name: getSeats,
+      method: GET,
+      uri: { regex: "^/events/[0-9a-fA-F-]+/seats$" },
+      timeout: 800ms,
+    }
+  - {
+      name: createOrder,
+      method: POST,
+      uri: { exact: /orders },
+      timeout: 2000ms,
+    }
+  - { name: listOrders, method: GET, uri: { exact: /orders }, timeout: 700ms }
+  - {
+      name: downloadTicket,
+      method: GET,
+      uri: { regex: "^/tickets/[0-9a-fA-F-]+$" },
+      timeout: 700ms,
+    }
+  - {
+      name: saveEvent,
+      method: PUT,
+      uri: { regex: "^/events/[0-9a-fA-F-]+$" },
+      timeout: 2000ms,
+    }
+  - {
+      name: publishEvent,
+      method: PUT,
+      uri: { regex: "^/events/[0-9a-fA-F-]+/publication$" },
+      timeout: 2000ms,
+    }
+  - {
+      name: paymentCallback,
+      method: POST,
+      uri: { exact: /payments/callback },
+      timeout: 2000ms,
+    }
+
 resources:
   requests:
     cpu: 500m

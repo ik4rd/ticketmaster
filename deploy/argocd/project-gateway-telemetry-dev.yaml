@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: gateway-telemetry-dev
+  namespace: argocd
+spec:
+  description: Gateway telemetry dev
+  sourceRepos:
+    - https://github.com/ik4rd/ticketmaster.git
+  destinations:
+    - name: dev
+      namespace: istio-ingress
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: telemetry.istio.io
+      kind: Telemetry

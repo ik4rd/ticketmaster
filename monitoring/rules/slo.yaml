@@ -1,0 +1,87 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ticketmaster-slo
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: ticketmaster-s2-slo
+      interval: 5m
+      rules:
+        - record: scenario:s2_availability:ratio_30d
+          labels: { scenario: S2, slo: availability }
+          expr: |
+            (sum(rate(istio_requests_total{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code="200"
+            }[30d])) or vector(0))
+            /
+            (sum(rate(istio_requests_total{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code!~"400|401|404"
+            }[30d])) > 0)
+        - record: scenario:s2_latency:ratio_30d
+          labels: { scenario: S2, slo: latency }
+          expr: |
+            (sum(rate(istio_request_duration_milliseconds_bucket{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code="200", le=~"500([.]0)?"
+            }[30d])) or vector(0))
+            /
+            (sum(rate(istio_request_duration_milliseconds_bucket{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code!~"400|401|404", le="+Inf"
+            }[30d])) > 0)
+    - name: ticketmaster-s2-burn
+      interval: 1m
+      rules:
+        - record: scenario:s2_availability:burn_rate_1h
+          labels: { scenario: S2, slo: availability }
+          expr: |
+            (1 - (sum(rate(istio_requests_total{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code="200"
+            }[1h])) or vector(0))
+            /
+            (sum(rate(istio_requests_total{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code!~"400|401|404"
+            }[1h])) > 0)) / 0.001
+        - record: scenario:s2_availability:burn_rate_5m
+          labels: { scenario: S2, slo: availability }
+          expr: |
+            (1 - (sum(rate(istio_requests_total{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code="200"
+            }[5m])) or vector(0))
+            /
+            (sum(rate(istio_requests_total{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code!~"400|401|404"
+            }[5m])) > 0)) / 0.001
+        - record: scenario:s2_latency:burn_rate_1h
+          labels: { scenario: S2, slo: latency }
+          expr: |
+            (1 - (sum(rate(istio_request_duration_milliseconds_bucket{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code="200", le=~"500([.]0)?"
+            }[1h])) or vector(0))
+            /
+            (sum(rate(istio_request_duration_milliseconds_bucket{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code!~"400|401|404", le="+Inf"
+            }[1h])) > 0)) / 0.01
+        - record: scenario:s2_latency:burn_rate_5m
+          labels: { scenario: S2, slo: latency }
+          expr: |
+            (1 - (sum(rate(istio_request_duration_milliseconds_bucket{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code="200", le=~"500([.]0)?"
+            }[5m])) or vector(0))
+            /
+            (sum(rate(istio_request_duration_milliseconds_bucket{
+              reporter="source", source_workload="istio-ingressgateway", source_workload_namespace="istio-ingress",
+              scenario="S2", synthetic!="true", response_code!~"400|401|404", le="+Inf"
+            }[5m])) > 0)) / 0.01

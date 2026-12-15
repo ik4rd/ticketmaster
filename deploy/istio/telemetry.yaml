@@ -1,0 +1,27 @@
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: ticket-scenario
+  namespace: istio-ingress
+spec:
+  selector:
+    matchLabels:
+      app: istio-ingressgateway
+  metrics:
+    - providers:
+        - name: prometheus
+      overrides:
+        - match:
+            metric: REQUEST_COUNT
+          tagOverrides: &tags
+            scenario:
+              value: >-
+                request.method == 'GET' && request.url_path.matches('^/events/[0-9a-fA-F-]+/seats$')
+                ? 'S2' : 'other'
+            synthetic:
+              value: >-
+                request.url_path == '/events/00000000-0000-4000-8000-000000000001/seats'
+                ? 'true' : 'false'
+        - match:
+            metric: REQUEST_DURATION
+          tagOverrides: *tags

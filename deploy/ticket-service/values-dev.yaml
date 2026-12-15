@@ -1,4 +1,6 @@
 replicaCount: 1
+gateway:
+  host: dev.tickets.example.test
 image:
   repository: registry.example.com/ticketmaster/ticket-service
   tag: "1.0.0-dev"

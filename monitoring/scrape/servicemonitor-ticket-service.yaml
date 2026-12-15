@@ -1,0 +1,18 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ticket-service
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    matchNames:
+      - tickets
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ticket-service
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s

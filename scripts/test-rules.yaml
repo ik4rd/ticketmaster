@@ -1,0 +1,62 @@
+rule_files: ["rules-*.yaml"]
+group_eval_order: [ticketmaster-s2-burn, ticketmaster-s2-alerts]
+tests:
+  - name: only 503 responses after gateway restart
+    interval: 15s
+    input_series:
+      - series: 'istio_requests_total{reporter="source",source_workload="istio-ingressgateway",source_workload_namespace="istio-ingress",destination_service_namespace="tickets",destination_service_name="ticket-service-prod-ticket-service",scenario="S2",response_code="503"}'
+        values: "0+1x240"
+      - series: 'istio_request_duration_milliseconds_bucket{reporter="source",source_workload="istio-ingressgateway",source_workload_namespace="istio-ingress",destination_service_namespace="tickets",destination_service_name="ticket-service-prod-ticket-service",scenario="S2",response_code="503",le="+Inf"}'
+        values: "0+1x240"
+    promql_expr_test:
+      - expr: scenario:s2_availability:ratio_30d
+        eval_time: 1h
+        exp_samples:
+          - labels: 'scenario:s2_availability:ratio_30d{scenario="S2",slo="availability"}'
+            value: 0
+      - expr: scenario:s2_latency:ratio_30d
+        eval_time: 1h
+        exp_samples:
+          - labels: 'scenario:s2_latency:ratio_30d{scenario="S2",slo="latency"}'
+            value: 0
+      - expr: 'count(ALERTS{alertstate="firing",severity="page",scenario="S2"})'
+        eval_time: 1h
+        exp_samples: [{ labels: "{}", value: 2 }]
+  - name: slow 200 responses followed by recovery, probes and 404 do not count
+    interval: 1m
+    input_series:
+      - series: 'istio_requests_total{reporter="source",source_workload="istio-ingressgateway",source_workload_namespace="istio-ingress",scenario="S2",response_code="200"}'
+        values: "0+10x65"
+      - series: 'istio_requests_total{reporter="source",source_workload="istio-ingressgateway",source_workload_namespace="istio-ingress",scenario="S2",response_code="503",synthetic="true"}'
+        values: "0+10x65"
+      - series: 'istio_requests_total{reporter="source",source_workload="istio-ingressgateway",source_workload_namespace="istio-ingress",scenario="S2",response_code="404"}'
+        values: "0+10x65"
+      - series: 'istio_request_duration_milliseconds_bucket{reporter="source",source_workload="istio-ingressgateway",source_workload_namespace="istio-ingress",scenario="S2",response_code="200",le="+Inf"}'
+        values: "0+10x65"
+      - series: 'istio_request_duration_milliseconds_bucket{reporter="source",source_workload="istio-ingressgateway",source_workload_namespace="istio-ingress",scenario="S2",response_code="200",le="500.0"}'
+        values: "0+5x60 310+10x4"
+    promql_expr_test:
+      - expr: scenario:s2_availability:ratio_30d
+        eval_time: 1h
+        exp_samples:
+          - labels: 'scenario:s2_availability:ratio_30d{scenario="S2",slo="availability"}'
+            value: 1
+      - expr: scenario:s2_latency:ratio_30d
+        eval_time: 1h
+        exp_samples:
+          - labels: 'scenario:s2_latency:ratio_30d{scenario="S2",slo="latency"}'
+            value: 0.5
+      - expr: 'ALERTS{alertstate="firing"}'
+        eval_time: 1h
+        exp_samples:
+          - labels: 'ALERTS{alertname="S2LatencyErrorBudgetBurn",alertstate="firing",scenario="S2",severity="page",slo="latency"}'
+            value: 1
+    alert_rule_test:
+      - alertname: S2LatencyErrorBudgetBurn
+        eval_time: 65m
+        exp_alerts: []
+  - name: no traffic
+    promql_expr_test:
+      - expr: 'ALERTS{alertstate="firing"}'
+        eval_time: 1h
+        exp_samples: []

@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: monitoring-prod
+  namespace: argocd
+spec:
+  description: Prometheus scrape and rules prod
+  sourceRepos:
+    - https://github.com/ik4rd/ticketmaster.git
+  destinations:
+    - name: prod
+      namespace: monitoring
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: monitoring.coreos.com
+      kind: ServiceMonitor
+    - group: monitoring.coreos.com
+      kind: PodMonitor
+    - group: monitoring.coreos.com
+      kind: PrometheusRule

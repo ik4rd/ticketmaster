@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: tickets-dev
+  namespace: argocd
+spec:
+  description: ticket-service dev
+  sourceRepos:
+    - https://github.com/ik4rd/ticketmaster.git
+  destinations:
+    - name: dev
+      namespace: tickets
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+      name: tickets
+  namespaceResourceWhitelist:
+    - group: apps
+      kind: Deployment
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: networking.istio.io
+      kind: Gateway
+    - group: networking.istio.io
+      kind: VirtualService
+    - group: networking.istio.io
+      kind: DestinationRule
+    - group: security.istio.io
+      kind: PeerAuthentication

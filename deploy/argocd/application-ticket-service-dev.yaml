@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ticket-service-dev
+  namespace: argocd
+spec:
+  project: tickets-dev
+  source:
+    repoURL: https://github.com/ik4rd/ticketmaster.git
+    targetRevision: main
+    path: deploy/ticket-service
+    helm:
+      releaseName: ticket-service-dev
+      valueFiles:
+        - values-dev.yaml
+  destination:
+    name: dev
+    namespace: tickets
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        istio-injection: enabled

@@ -1,0 +1,26 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ticketmaster-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: ticketmaster-s2-alerts
+      interval: 1m
+      rules:
+        - alert: S2AvailabilityErrorBudgetBurn
+          expr: scenario:s2_availability:burn_rate_1h > 14.4 and scenario:s2_availability:burn_rate_5m > 14.4
+          labels:
+            severity: page
+          annotations:
+            summary: "S2 availability burn rate above 14.4x"
+            description: "Scenario S2 (getSeats) availability is spending its 30-day error budget faster than 14.4x in both 1h and 5m windows."
+        - alert: S2LatencyErrorBudgetBurn
+          expr: scenario:s2_latency:burn_rate_1h > 14.4 and scenario:s2_latency:burn_rate_5m > 14.4
+          labels:
+            severity: page
+          annotations:
+            summary: "S2 latency burn rate above 14.4x"
+            description: "Scenario S2 (getSeats) latency at the 800 ms SLO threshold (500 ms bucket) is spending its 30-day error budget faster than 14.4x in both 1h and 5m windows."

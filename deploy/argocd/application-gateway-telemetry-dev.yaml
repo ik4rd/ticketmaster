@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway-telemetry-dev
+  namespace: argocd
+spec:
+  project: gateway-telemetry-dev
+  source:
+    repoURL: https://github.com/ik4rd/ticketmaster.git
+    targetRevision: main
+    path: deploy/istio
+  destination:
+    name: dev
+    namespace: istio-ingress
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

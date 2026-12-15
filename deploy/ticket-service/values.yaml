@@ -1,0 +1,105 @@
+replicaCount: 1
+
+image:
+  repository: registry.example.com/ticketmaster/ticket-service
+  tag: "1.0.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+
+metrics:
+  port: 9090
+
+gateway:
+  host: tickets.example.test
+  credentialName: tickets-tls
+
+routes:
+  - { name: listEvents, method: GET, uri: { exact: /events }, timeout: 700ms }
+  - {
+      name: getEvent,
+      method: GET,
+      uri: { regex: "^/events/[0-9a-fA-F-]+$" },
+      timeout: 700ms,
+    }
+  - {
+      name: getSeats,
+      method: GET,
+      uri: { regex: "^/events/[0-9a-fA-F-]+/seats$" },
+      timeout: 800ms,
+    }
+  - {
+      name: createOrder,
+      method: POST,
+      uri: { exact: /orders },
+      timeout: 2000ms,
+    }
+  - { name: listOrders, method: GET, uri: { exact: /orders }, timeout: 700ms }
+  - {
+      name: downloadTicket,
+      method: GET,
+      uri: { regex: "^/tickets/[0-9a-fA-F-]+$" },
+      timeout: 700ms,
+    }
+  - {
+      name: saveEvent,
+      method: PUT,
+      uri: { regex: "^/events/[0-9a-fA-F-]+$" },
+      timeout: 2000ms,
+    }
+  - {
+      name: publishEvent,
+      method: PUT,
+      uri: { regex: "^/events/[0-9a-fA-F-]+/publication$" },
+      timeout: 2000ms,
+    }
+  - {
+      name: paymentCallback,
+      method: POST,
+      uri: { exact: /payments/callback },
+      timeout: 2000ms,
+    }
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+env:
+  DATABASE_URL: ""
+  PAYMENT_PROVIDER_URL: "https://payment.example.com"
+
+probes:
+  path: /health/ready
+  livenessPath: /health/live
+  port: http
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 1
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: false
+  maxUnavailable: 1
+
+podAnnotations:
+  proxy.istio.io/config: '{"holdApplicationUntilProxyStarts": true}'
+  traffic.sidecar.istio.io/excludeOutboundPorts: "6432"
+
+terminationGracePeriodSeconds: 30
+preStopSleepSeconds: 5
+topologySpread:
+  enabled: false
+  maxSkew: 1
+  topologyKey: topology.kubernetes.io/zone
+
+serviceAccount:
+  create: true
+  name: ""

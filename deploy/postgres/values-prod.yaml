@@ -1,0 +1,8 @@
+instances: 3
+sharedBuffers: 2GB
+storage: 200Gi
+requests:
+  cpu: "4"
+  memory: 8Gi
+archiveBucket: ticketmaster-prod-backups
+retention: 31d

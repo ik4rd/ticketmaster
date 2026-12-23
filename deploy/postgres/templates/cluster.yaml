@@ -1,0 +1,81 @@
+{{- define "postgres.archive" -}}
+destinationPath: s3://{{ required "archiveBucket must be set" .Values.archiveBucket }}/postgres/
+endpointURL: https://s3.{{ .Values.archiveRegion }}.storage.selcloud.ru
+s3Credentials:
+  accessKeyId:
+    name: {{ .Values.archiveSecret }}
+    key: ACCESS_KEY_ID
+  secretAccessKey:
+    name: {{ .Values.archiveSecret }}
+    key: ACCESS_SECRET_KEY
+wal:
+  compression: gzip
+  maxParallel: 4
+{{- end }}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Release.Name }}
+spec:
+  instances: {{ .Values.instances }}
+  imageName: ghcr.io/cloudnative-pg/postgresql:{{ .Chart.AppVersion }}-system-bookworm
+  resources:
+    requests:
+      {{- toYaml .Values.requests | nindent 6 }}
+  storage:
+    storageClass: {{ .Values.storageClass }}
+    size: {{ .Values.storage }}
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: topology.kubernetes.io/zone
+  postgresql:
+    parameters:
+      max_connections: "400"
+      shared_buffers: {{ .Values.sharedBuffers | quote }}
+      archive_timeout: "60s"
+      synchronous_commit: "on"
+    {{- if gt (int .Values.instances) 1 }}
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: required
+    {{- end }}
+  env:
+    - name: AWS_DEFAULT_REGION
+      value: {{ .Values.archiveRegion }}
+  {{- if .Values.restoreTime }}
+  bootstrap:
+    recovery:
+      source: ticket-db
+      database: ticketmaster
+      owner: ticketmaster
+      recoveryTarget:
+        targetTime: {{ .Values.restoreTime | quote }}
+  externalClusters:
+    - name: ticket-db
+      barmanObjectStore:
+        {{- include "postgres.archive" . | nindent 8 }}
+  {{- else }}
+  bootstrap:
+    initdb:
+      database: ticketmaster
+      owner: ticketmaster
+  backup:
+    retentionPolicy: {{ .Values.retention | quote }}
+    barmanObjectStore:
+      {{- include "postgres.archive" . | nindent 6 }}
+      data:
+        jobs: 4
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ .Release.Name }}-daily
+spec:
+  cluster:
+    name: {{ .Release.Name }}
+  method: barmanObjectStore
+  immediate: true
+  schedule: "0 0 1 * * *"
+{{- end }}

@@ -16,8 +16,9 @@ spec:
     scaleDown:
       stabilizationWindowSeconds: 300
   metrics:
-    - type: Resource
-      resource:
+    - type: ContainerResource
+      containerResource:
+        container: ticket-service
         name: cpu
         target:
           type: Utilization

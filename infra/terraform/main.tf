@@ -38,20 +38,11 @@ resource "yandex_resourcemanager_folder_iam_member" "nodes_editor" {
   member    = "serviceAccount:${yandex_iam_service_account.nodes.id}"
 }
 
-resource "yandex_iam_service_account" "storage" {
-  name      = "ticketmaster-${var.environment}-storage"
+resource "yandex_resourcemanager_folder_iam_member" "ingress" {
+  for_each  = toset(["load-balancer.admin", "vpc.publicAdmin"])
   folder_id = var.folder_id
-}
-
-resource "yandex_resourcemanager_folder_iam_member" "storage_editor" {
-  folder_id = var.folder_id
-  role      = "storage.editor"
-  member    = "serviceAccount:${yandex_iam_service_account.storage.id}"
-}
-
-resource "yandex_iam_service_account_static_access_key" "storage" {
-  service_account_id = yandex_iam_service_account.storage.id
-  description        = "Object Storage backup access for ${var.environment}"
+  role      = each.key
+  member    = "serviceAccount:${yandex_iam_service_account.cluster.id}"
 }
 
 resource "yandex_kubernetes_cluster" "main" {
@@ -62,9 +53,12 @@ resource "yandex_kubernetes_cluster" "main" {
   master {
     version   = var.kubernetes_version
     public_ip = true
-    zonal {
-      zone      = var.zones[0]
-      subnet_id = yandex_vpc_subnet.main[var.zones[0]].id
+    dynamic "master_location" {
+      for_each = local.subnet_by_zone
+      content {
+        zone      = master_location.key
+        subnet_id = master_location.value
+      }
     }
     maintenance_policy {
       auto_upgrade = true
@@ -79,11 +73,17 @@ resource "yandex_kubernetes_cluster" "main" {
   node_service_account_id = yandex_iam_service_account.nodes.id
   network_policy_provider = "CALICO"
   release_channel         = "STABLE"
+  depends_on = [
+    yandex_resourcemanager_folder_iam_member.cluster_editor,
+    yandex_resourcemanager_folder_iam_member.nodes_editor,
+    yandex_resourcemanager_folder_iam_member.ingress,
+  ]
 }
 
 resource "yandex_kubernetes_node_group" "main" {
+  for_each   = local.subnet_by_zone
   cluster_id = yandex_kubernetes_cluster.main.id
-  name       = "ticketmaster-${var.environment}-workers"
+  name       = "ticketmaster-${var.environment}-workers-${each.key}"
   version    = var.kubernetes_version
 
   instance_template {
@@ -98,23 +98,19 @@ resource "yandex_kubernetes_node_group" "main" {
     }
     network_interface {
       nat        = true
-      subnet_ids = [for zone in var.zones : yandex_vpc_subnet.main[zone].id]
+      subnet_ids = [each.value]
     }
   }
 
   allocation_policy {
-    dynamic "location" {
-      for_each = var.zones
-      content {
-        zone      = location.value
-        subnet_id = yandex_vpc_subnet.main[location.value].id
-      }
+    location {
+      zone = each.key
     }
   }
 
   scale_policy {
     fixed_scale {
-      size = var.node_count
+      size = var.nodes_per_zone
     }
   }
 
@@ -124,45 +120,10 @@ resource "yandex_kubernetes_node_group" "main" {
   }
 }
 
-resource "yandex_mdb_postgresql_cluster" "main" {
-  name        = "ticketmaster-${var.environment}-postgres"
-  environment = var.environment == "prod" ? "PRODUCTION" : "PRESTABLE"
-  network_id  = yandex_vpc_network.main.id
-
-  config {
-    version = 17
-    resources {
-      resource_preset_id = var.environment == "prod" ? "s2.medium" : "s2.micro"
-      disk_type_id       = "network-ssd"
-      disk_size          = var.postgres_disk_gb
-    }
-    postgresql_config = {
-      default_transaction_isolation = "TRANSACTION_ISOLATION_READ_COMMITTED"
-      synchronous_commit            = "ON"
-    }
-  }
-
-  dynamic "host" {
-    for_each = range(var.postgres_host_count)
-    content {
-      zone      = var.zones[host.key % length(var.zones)]
-      subnet_id = yandex_vpc_subnet.main[var.zones[host.key % length(var.zones)]].id
-    }
-  }
-}
-
-resource "yandex_storage_bucket" "backups" {
-  bucket                = var.backup_bucket_name
-  access_key            = yandex_iam_service_account_static_access_key.storage.access_key
-  secret_key            = yandex_iam_service_account_static_access_key.storage.secret_key
-  default_storage_class = "STANDARD"
-  max_size              = var.environment == "prod" ? 5000000000000 : 10000000000
-
-  lifecycle_rule {
-    id      = "retain-thirty-days"
-    enabled = true
-    expiration {
-      days = 30
-    }
+# Barman owns retention: an age-only S3 rule could delete a required base backup or WAL.
+resource "aws_s3_bucket" "backups" {
+  bucket = var.backup_bucket_name
+  lifecycle {
+    prevent_destroy = true
   }
 }

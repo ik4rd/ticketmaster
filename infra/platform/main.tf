@@ -42,3 +42,13 @@ resource "helm_release" "monitoring" {
   values           = [file(var.monitoring_values_file)]
   depends_on       = [helm_release.istio_base]
 }
+
+resource "helm_release" "cnpg" {
+  name             = "cloudnative-pg"
+  repository       = "https://cloudnative-pg.github.io/charts"
+  chart            = "cloudnative-pg"
+  version          = "0.25.0"
+  namespace        = "cnpg-system"
+  create_namespace = true
+  values           = [file("${path.module}/cnpg-values.yaml")]
+}

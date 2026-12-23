@@ -1,0 +1,4 @@
+archiveRegion: ru-1
+archiveSecret: ticket-db-archive
+storageClass: yc-network-ssd
+restoreTime: ""

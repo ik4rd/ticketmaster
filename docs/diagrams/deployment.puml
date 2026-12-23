@@ -4,29 +4,31 @@ LAYOUT_WITH_LEGEND()
 title Ticketmaster: развёртывание prod
 
 Person(user, "Покупатель, организатор", "HTTPS")
-Deployment_Node(region, "Основной регион", "Yandex Cloud") {
+Deployment_Node(region, "Основной регион: ru-central1", "Yandex Cloud, Россия") {
   Deployment_Node(lb, "Публичный балансировщик", "Yandex Cloud Load Balancer")
   Deployment_Node(cluster, "Кластер Kubernetes", "Yandex Managed Service for Kubernetes") {
-    Deployment_Node(zones, "3 зоны доступности", "ru-central1-a, ru-central1-b, ru-central1-d, по 2 узла") {
-      Container(istio, "istio-ingressgateway, 3 реплики", "Kubernetes Pod", "Входной шлюз")
-      Container(ticket, "ticket-service, 12-15 реплик", "Kubernetes Pod", "HTTP API и фоновые циклы")
+    Deployment_Node(zones, "Зоны a, b и d", "В каждой зоне по 2 узла standard-v3, 8 CPU и 16 ГиБ на узел") {
+      Container(istio, "istio-ingressgateway", "Kubernetes Pod", "По одному шлюзу в каждой зоне")
+      Container(ticket, "ticket-service", "Go + istio-proxy", "HTTP и фоновые задачи Q11 и Q12. По 4-5 реплик на зону, всего 12-15")
+      ContainerDb(pg, "PostgreSQL 17", "CloudNativePG, self-hosted", "По одному экземпляру с SSD 200 ГиБ на зону. В кластере primary и 2 standby, ANY 1")
     }
-  }
-  Deployment_Node(pg, "PostgreSQL", "Yandex Managed Service for PostgreSQL") {
-    ContainerDb(pgprimary, "Primary и синхронная реплика", "PostgreSQL 17", "По 200 ГиБ, разные зоны")
+    Container(cnpg, "Оператор CloudNativePG", "Kubernetes Deployment", "Управляет кластером и расписанием копий")
+    Container(monitoring, "Мониторинг", "kube-prometheus-stack", "Две реплики Prometheus с PVC по 100 ГиБ. Контроль архива")
   }
 }
-Deployment_Node(bucket, "Архив во втором регионе", "Требование G1") {
-  ContainerDb(backups, "Копии и WAL", "Object Storage, STANDARD", "4,60 ТБ, выгрузка не настроена")
+Deployment_Node(bucket, "Второй регион: Санкт-Петербург", "Selectel, пул ru-1, Россия") {
+  ContainerDb(backups, "ticketmaster-prod-backups", "Managed S3, STANDARD", "Базовые копии и WAL, окно Barman 31 сутки")
 }
 System_Ext(payment, "Платёжный провайдер", "HTTPS API и callback")
 
 Rel(user, lb, "Каталог и покупка", "HTTPS")
 Rel(lb, istio, "Трафик", "LoadBalancer")
 Rel(istio, ticket, "Маршрутизация", "mTLS/HTTP")
-Rel(ticket, pgprimary, "Чтение и запись", "PostgreSQL/TLS")
+Rel(ticket, pg, "ticket-db-rw:5432", "PostgreSQL/TLS")
+Rel(cnpg, pg, "Репликация и копирование", "Kubernetes API")
+Rel(monitoring, pg, "Метрики primary", "PodMonitor")
 Rel(ticket, payment, "Платёж и сверка", "HTTPS")
 Rel(payment, lb, "Callback", "HTTPS")
-Rel(pgprimary, backups, "Копии и WAL", "S3 API")
+Rel(pg, backups, "Barman: ежедневно в 01:00 UTC, WAL непрерывно", "S3/HTTPS")
 SHOW_LEGEND()
 @enduml

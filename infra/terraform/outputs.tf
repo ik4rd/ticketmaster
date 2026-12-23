@@ -10,6 +10,6 @@ output "network_id" {
   value = yandex_vpc_network.main.id
 }
 
-output "postgres_cluster_id" {
-  value = yandex_mdb_postgresql_cluster.main.id
+output "backup_bucket" {
+  value = aws_s3_bucket.backups.bucket
 }

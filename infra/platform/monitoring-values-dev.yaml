@@ -21,7 +21,7 @@ prometheus:
     storageSpec:
       volumeClaimTemplate:
         spec:
-          storageClassName: network-ssd
+          storageClassName: yc-network-ssd
           accessModes: [ReadWriteOnce]
           resources:
             requests:

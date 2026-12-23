@@ -7,7 +7,8 @@ subnet_cidrs = {
   "ru-central1-b" = ["10.20.16.0/20"]
   "ru-central1-d" = ["10.20.32.0/20"]
 }
-node_count          = 6
-postgres_disk_gb    = 200
-postgres_host_count = 2
-backup_bucket_name  = "ticketmaster-prod-backups"
+nodes_per_zone     = 2
+node_cores         = 8
+node_memory_gb     = 16
+backup_region      = "ru-1"
+backup_bucket_name = "ticketmaster-prod-backups"

@@ -37,11 +37,13 @@ pdb:
   maxUnavailable: 1
 
 podAnnotations:
-  proxy.istio.io/config: '{"holdApplicationUntilProxyStarts": true}'
-  traffic.sidecar.istio.io/excludeOutboundPorts: "6432"
+  sidecar.istio.io/nativeSidecar: "true"
+  proxy.istio.io/config: '{"holdApplicationUntilProxyStarts": true, "terminationDrainDuration": "5s"}'
+  traffic.sidecar.istio.io/excludeOutboundPorts: "5432"
 
-terminationGracePeriodSeconds: 30
+terminationGracePeriodSeconds: 40
 preStopSleepSeconds: 5
+shutdownTimeoutSeconds: 25
 topologySpread:
   enabled: false
   maxSkew: 1

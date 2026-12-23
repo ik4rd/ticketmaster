@@ -1,8 +1,11 @@
-bucket         = "ticketmaster-tf-state"
-key            = "dev/platform.tfstate"
-region         = "ru-central1"
-endpoint       = "https://storage.yandexcloud.net"
+bucket                      = "ticketmaster-tf-state"
+key                         = "dev/platform.tfstate"
+region                      = "ru-central1"
+endpoints                   = { s3 = "https://storage.yandexcloud.net" }
+use_lockfile                = true
+use_path_style              = true
+skip_s3_checksum            = true
+skip_metadata_api_check     = true
+skip_requesting_account_id  = true
 skip_region_validation      = true
 skip_credentials_validation = true
-use_path_style = true
-dynamodb_table = "ticketmaster-tf-locks-dev"

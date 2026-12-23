@@ -16,4 +16,4 @@ pdb:
 topologySpread:
   enabled: false
 env:
-  DATABASE_URL: "postgres://ticketmaster@postgres.dev.internal:6432/ticketmaster?sslmode=require"
+  DATABASE_URL: "postgres://ticketmaster@ticket-db-rw:5432/ticketmaster?sslmode=require"

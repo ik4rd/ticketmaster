@@ -10,6 +10,8 @@ prometheus:
   enabled: true
   prometheusSpec:
     replicas: 2
+    podAntiAffinity: hard
+    podAntiAffinityTopologyKey: topology.kubernetes.io/zone
     retention: 15d
     resources:
       requests:
@@ -21,7 +23,7 @@ prometheus:
     storageSpec:
       volumeClaimTemplate:
         spec:
-          storageClassName: network-ssd
+          storageClassName: yc-network-ssd
           accessModes: [ReadWriteOnce]
           resources:
             requests:
@@ -37,6 +39,8 @@ alertmanager:
   enabled: true
   alertmanagerSpec:
     replicas: 2
+    podAntiAffinity: hard
+    podAntiAffinityTopologyKey: topology.kubernetes.io/zone
     resources:
       requests:
         cpu: 200m
@@ -45,3 +49,29 @@ nodeExporter:
   enabled: false
 kubeStateMetrics:
   enabled: false
+additionalPrometheusRulesMap:
+  postgres-archive:
+    groups:
+      - name: postgres-archive
+        interval: 1m
+        rules:
+          - alert: PostgresArchiveStale
+            expr: |
+              time() - cnpg_pg_stat_archiver_last_archived_time > 300
+              or absent(cnpg_pg_stat_archiver_last_archived_time)
+              or min_over_time(cnpg_collector_pg_wal_archive_status{value="ready"}[5m]) > 0
+            labels:
+              severity: critical
+          - alert: PostgresBackupMissing
+            expr: |
+              time() - cnpg_collector_last_available_backup_timestamp > 26 * 3600
+              or absent(cnpg_collector_last_available_backup_timestamp)
+            labels:
+              severity: critical
+          - alert: PostgresRecoveryWindowShort
+            expr: |
+              time() - cnpg_collector_first_recoverability_point < 30 * 86400
+              or cnpg_collector_first_recoverability_point <= 0
+              or absent(cnpg_collector_first_recoverability_point)
+            labels:
+              severity: warning

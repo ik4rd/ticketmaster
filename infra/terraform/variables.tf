@@ -25,7 +25,7 @@ variable "subnet_cidrs" {
   type = map(list(string))
 }
 
-variable "node_count" {
+variable "nodes_per_zone" {
   type = number
 }
 
@@ -39,12 +39,8 @@ variable "node_memory_gb" {
   default = 16
 }
 
-variable "postgres_disk_gb" {
-  type = number
-}
-
-variable "postgres_host_count" {
-  type = number
+variable "backup_region" {
+  type = string
 }
 
 variable "backup_bucket_name" {
@@ -54,11 +50,9 @@ variable "backup_bucket_name" {
 variable "storage_access_key" {
   type      = string
   sensitive = true
-  default   = null
 }
 
 variable "storage_secret_key" {
   type      = string
   sensitive = true
-  default   = null
 }

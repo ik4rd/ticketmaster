@@ -22,4 +22,4 @@ topologySpread:
   maxSkew: 1
   topologyKey: topology.kubernetes.io/zone
 env:
-  DATABASE_URL: "postgres://ticketmaster@postgres.prod.internal:6432/ticketmaster?sslmode=require"
+  DATABASE_URL: "postgres://ticketmaster@ticket-db-rw:5432/ticketmaster?sslmode=require"
